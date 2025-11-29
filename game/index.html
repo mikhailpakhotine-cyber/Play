@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Adbuster Arcade - Bitsy-inspired</title>
+  <style>
+    :root {
+      --bg: #0b0c10;
+      --wall: #1f2833;
+      --floor: #0b0c10;
+      --player: #66fcf1;
+      --npc: #45a29e;
+      --danger: #c94f4f;
+      --ally: #7ad66f;
+      --accent: #e9c46a;
+      --text: #f8f9fa;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: radial-gradient(circle at 20% 20%, #112 0%, #0b0c10 40%),
+        radial-gradient(circle at 80% 10%, #152235 0%, #0b0c10 45%);
+      color: var(--text);
+      font-family: 'Courier New', monospace;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+      padding: 16px;
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--accent);
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+    }
+
+    #game-wrapper {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+      align-items: center;
+      justify-items: center;
+    }
+
+    #game-canvas {
+      border: 4px solid var(--accent);
+      image-rendering: pixelated;
+      background: var(--bg);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+    }
+
+    #hud {
+      width: 512px;
+      max-width: 100%;
+      padding: 12px 14px;
+      background: rgba(10, 12, 16, 0.8);
+      border: 2px solid var(--wall);
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .panel {
+      padding: 10px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 4px;
+      min-height: 80px;
+    }
+
+    .panel h3 {
+      margin: 0 0 6px;
+      font-size: 13px;
+      color: var(--accent);
+    }
+
+    .panel p {
+      margin: 0;
+      font-size: 12px;
+      line-height: 1.4;
+    }
+
+    #dialogue {
+      position: fixed;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(0, 0, 0, 0.7);
+      padding: 16px;
+      z-index: 5;
+    }
+
+    #dialogue.visible {
+      display: flex;
+    }
+
+    .dialogue-box {
+      background: #0f1118;
+      border: 3px solid var(--accent);
+      padding: 16px;
+      width: min(560px, 100%);
+      max-height: 80vh;
+      overflow: auto;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.6);
+    }
+
+    .dialogue-box h2 {
+      margin: 0 0 10px;
+      font-size: 18px;
+      color: var(--accent);
+    }
+
+    .dialogue-box p {
+      margin: 0 0 12px;
+      line-height: 1.5;
+    }
+
+    .choices {
+      display: grid;
+      gap: 8px;
+    }
+
+    button.choice {
+      background: var(--wall);
+      border: 2px solid var(--accent);
+      color: var(--text);
+      padding: 10px 12px;
+      font-family: 'Courier New', monospace;
+      cursor: pointer;
+      text-align: left;
+      transition: background 0.2s, border-color 0.2s;
+    }
+
+    button.choice:hover,
+    button.choice:focus {
+      background: #1b2431;
+      border-color: #f4d35e;
+      outline: none;
+    }
+
+    .legend {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 8px;
+    }
+
+    .legend-item {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      font-size: 12px;
+    }
+
+    .symbol {
+      width: 16px;
+      height: 16px;
+      border: 1px solid rgba(255, 255, 255, 0.3);
+    }
+
+    #footer-note {
+      font-size: 12px;
+      margin-top: 8px;
+      color: rgba(255, 255, 255, 0.7);
+    }
+
+    @media (max-width: 560px) {
+      body { padding: 10px; }
+      #hud { grid-template-columns: 1fr; width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <h1>Adbuster Arcade</h1>
+  <div id="game-wrapper">
+    <canvas id="game-canvas" width="256" height="256" aria-label="game canvas"></canvas>
+    <div id="hud">
+      <div class="panel">
+        <h3>Controls</h3>
+        <p>
+          Move with arrow keys or WASD. Stand on icons and press <strong>Space</strong> to interact.
+          Clear every billboard/data broker you find, then exit through the subway turnstile.
+        </p>
+      </div>
+      <div class="panel">
+        <h3>Current Vibe</h3>
+        <p id="stats">Rebellion 0 | Compliance 0 | Solidarity 0</p>
+        <p id="progress">Encounters cleared: 0/4</p>
+      </div>
+      <div class="panel" style="grid-column: 1 / -1;">
+        <h3>Legend</h3>
+        <div class="legend">
+          <div class="legend-item"><span class="symbol" style="background: var(--player);"></span> You</div>
+          <div class="legend-item"><span class="symbol" style="background: var(--danger);"></span> Ads/Data Targets</div>
+          <div class="legend-item"><span class="symbol" style="background: var(--ally);"></span> Ally</div>
+          <div class="legend-item"><span class="symbol" style="background: var(--npc);"></span> Turnstile Exit</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="dialogue" role="dialog" aria-modal="true">
+    <div class="dialogue-box">
+      <h2 id="dialogue-title"></h2>
+      <p id="dialogue-text"></p>
+      <div class="choices" id="dialogue-choices"></div>
+    </div>
+  </div>
+
+  <div id="footer-note">A tiny Bitsy-style persuasion game about culture-jamming surveillance ads.</div>
+
+  <script>
+    // Simple Bitsy-inspired engine and narrative
+    const canvas = document.getElementById('game-canvas');
+    const ctx = canvas.getContext('2d');
+    const tileSize = 16;
+    const scale = 2;
+    canvas.width = 16 * tileSize;
+    canvas.height = 16 * tileSize;
+
+    const colors = {
+      '#': getComputedStyle(document.documentElement).getPropertyValue('--wall'),
+      '.': getComputedStyle(document.documentElement).getPropertyValue('--floor'),
+      'P': getComputedStyle(document.documentElement).getPropertyValue('--player'),
+      'F': getComputedStyle(document.documentElement).getPropertyValue('--danger'),
+      'A': getComputedStyle(document.documentElement).getPropertyValue('--danger'),
+      'D': getComputedStyle(document.documentElement).getPropertyValue('--danger'),
+      'S': getComputedStyle(document.documentElement).getPropertyValue('--ally'),
+      'X': getComputedStyle(document.documentElement).getPropertyValue('--npc'),
+    };
+
+    const gameMap = [
+      '################',
+      '#.....F.....A..#',
+      '#.####.#####...#',
+      '#.#..#.....#...#',
+      '#.#..#.S...#...#',
+      '#.#..#.###.#...#',
+      '#.#..#...#.#.D.#',
+      '#.#..###.#.#...#',
+      '#.#......#.#...#',
+      '#.#.######.#...#',
+      '#.#........#...#',
+      '#.##########...#',
+      '#....X..........#',
+      '#...............#',
+      '#P..............#',
+      '################',
+    ];
+
+    const width = gameMap[0].length;
+    const height = gameMap.length;
+
+    let player = { x: 1, y: 14 };
+    let dialogueOpen = false;
+
+    const encounters = {
+      'F': {
+        title: 'Fast Fashion Billboard',
+        text: 'A shimmering ad promises “New drop every day.” You remember the garment workers behind the glow.',
+        choices: [
+          {
+            label: 'Replace the QR with a mutual-aid map',
+            effect: { rebellion: 2, solidarity: 1 },
+            message: 'The ad now directs shoppers to a clothing swap instead of a sale.',
+          },
+          {
+            label: 'Tag it with facts about waste & exploitation',
+            effect: { rebellion: 1, solidarity: 1 },
+            message: 'You overlay the billboard with stats about landfills and unpaid overtime.',
+          },
+        ],
+      },
+      'A': {
+        title: 'Predictive Ad Kiosk',
+        text: 'An AI kiosk scans faces to tailor ads. Lines of code flicker like a one-way mirror.',
+        choices: [
+          {
+            label: 'Loop a cat video to jam the model',
+            effect: { rebellion: 1 },
+            message: 'The algorithm happily learns that everyone in town is a cat.',
+          },
+          {
+            label: 'Install a “consent or leave” screen',
+            effect: { rebellion: 1, solidarity: 1 },
+            message: 'The kiosk now asks permission and a nearby worker smiles in relief.',
+          },
+        ],
+      },
+      'D': {
+        title: 'Data Broker Booth',
+        text: 'A vendor sells “anonymized” dossiers. Fine print admits re-identification is trivial.',
+        choices: [
+          {
+            label: 'Swap their USB sticks with encryption guides',
+            effect: { rebellion: 1, solidarity: 2 },
+            message: 'People line up for the guides; the broker sulks.',
+          },
+          {
+            label: 'Broadcast a public service warning',
+            effect: { rebellion: 1 },
+            message: 'Loudspeakers explain data harms; customers drift away.',
+          },
+        ],
+      },
+      'S': {
+        title: 'Community Organizer',
+        text: 'An ally hands out zines about public space. They ask what you\'re trying to change.',
+        choices: [
+          {
+            label: 'Team up to plan a pop-up teach-in',
+            effect: { solidarity: 2 },
+            message: 'You schedule a teach-in near the subway; energy rises.',
+          },
+          {
+            label: 'Share your QR swap idea',
+            effect: { solidarity: 1 },
+            message: 'They promise to spread the swap to other stations.',
+          },
+        ],
+      },
+    };
+
+    const stats = { rebellion: 0, compliance: 0, solidarity: 0 };
+    const cleared = new Set();
+
+    function drawTile(x, y, char) {
+      ctx.fillStyle = colors[char] || colors['.'];
+      ctx.fillRect(x * tileSize, y * tileSize, tileSize, tileSize);
+
+      ctx.fillStyle = '#0b0c10';
+      ctx.globalAlpha = 0.3;
+      ctx.fillRect(x * tileSize, y * tileSize, tileSize, tileSize);
+      ctx.globalAlpha = 1;
+
+      ctx.fillStyle = '#f8f9fa';
+      ctx.font = 'bold 10px "Courier New", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const text = {
+        '#': '',
+        '.': '',
+        'P': '@',
+        'F': '$',
+        'A': '?',
+        'D': 'DB',
+        'S': 'ally',
+        'X': 'exit',
+      }[char];
+      if (text) {
+        ctx.save();
+        ctx.scale(1, 1);
+        ctx.fillText(text, x * tileSize + tileSize / 2, y * tileSize + tileSize / 2);
+        ctx.restore();
+      }
+    }
+
+    function draw() {
+      ctx.save();
+      ctx.scale(scale, scale);
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const char = x === player.x && y === player.y ? 'P' : gameMap[y][x];
+          drawTile(x, y, char);
+        }
+      }
+      ctx.restore();
+    }
+
+    function isWalkable(x, y) {
+      if (x < 0 || x >= width || y < 0 || y >= height) return false;
+      const tile = gameMap[y][x];
+      return tile !== '#';
+    }
+
+    function updateHUD() {
+      document.getElementById('stats').textContent = `Rebellion ${stats.rebellion} | Compliance ${stats.compliance} | Solidarity ${stats.solidarity}`;
+      document.getElementById('progress').textContent = `Encounters cleared: ${cleared.size}/4`;
+    }
+
+    function openDialogue(tile) {
+      const encounter = encounters[tile];
+      if (!encounter) return;
+      dialogueOpen = true;
+      const box = document.getElementById('dialogue');
+      document.getElementById('dialogue-title').textContent = encounter.title;
+      document.getElementById('dialogue-text').textContent = encounter.text;
+      const container = document.getElementById('dialogue-choices');
+      container.innerHTML = '';
+
+      encounter.choices.forEach(choice => {
+        const btn = document.createElement('button');
+        btn.className = 'choice';
+        btn.textContent = choice.label;
+        btn.onclick = () => {
+          stats.rebellion += choice.effect.rebellion || 0;
+          stats.compliance += choice.effect.compliance || 0;
+          stats.solidarity += choice.effect.solidarity || 0;
+          cleared.add(tile);
+          closeDialogue(choice.message);
+        };
+        container.appendChild(btn);
+      });
+
+      box.classList.add('visible');
+    }
+
+    function closeDialogue(message) {
+      const box = document.getElementById('dialogue');
+      box.classList.remove('visible');
+      dialogueOpen = false;
+      updateHUD();
+      if (message) {
+        setTimeout(() => alert(message), 10);
+      }
+    }
+
+    function endGame() {
+      dialogueOpen = true;
+      const endings = [
+        { condition: stats.rebellion >= 4 && stats.solidarity >= 2, text: 'You turn the station into a community noticeboard. Ads become mutual aid portals.' },
+        { condition: stats.compliance > stats.rebellion, text: 'You leave the station quiet. The ads keep humming, waiting for the next passerby.' },
+        { condition: stats.solidarity >= 3, text: 'Allies join you to host a teach-in. Riders leave with tools to resist tracking.' },
+        { condition: true, text: 'You slipped a little disruption into the system. Tomorrow, someone else will notice the glitch.' },
+      ];
+      const ending = endings.find(e => e.condition).text;
+
+      const box = document.getElementById('dialogue');
+      box.classList.add('visible');
+      document.getElementById('dialogue-title').textContent = 'Exit Turnstile';
+      document.getElementById('dialogue-text').textContent = ending;
+      const container = document.getElementById('dialogue-choices');
+      container.innerHTML = '';
+      const btn = document.createElement('button');
+      btn.className = 'choice';
+      btn.textContent = 'Play again';
+      btn.onclick = () => {
+        window.location.reload();
+      };
+      container.appendChild(btn);
+    }
+
+    function handleInteract(tile) {
+      if (encounters[tile] && !cleared.has(tile)) {
+        openDialogue(tile);
+      } else if (tile === 'X' && cleared.size >= 4) {
+        endGame();
+      } else if (tile === 'X' && cleared.size < 4) {
+        alert('You feel the pull of the exit, but the ads still hum. Clear them first.');
+      }
+    }
+
+    function move(dx, dy) {
+      if (dialogueOpen) return;
+      const nx = player.x + dx;
+      const ny = player.y + dy;
+      if (isWalkable(nx, ny)) {
+        player.x = nx;
+        player.y = ny;
+        const tile = gameMap[ny][nx];
+        if (['F', 'A', 'D', 'S', 'X'].includes(tile)) {
+          // Require explicit space to interact
+        }
+      }
+      draw();
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (dialogueOpen && e.key === 'Escape') {
+        closeDialogue();
+        return;
+      }
+      const key = e.key.toLowerCase();
+      if (key === 'arrowup' || key === 'w') move(0, -1);
+      if (key === 'arrowdown' || key === 's') move(0, 1);
+      if (key === 'arrowleft' || key === 'a') move(-1, 0);
+      if (key === 'arrowright' || key === 'd') move(1, 0);
+      if (key === ' ') {
+        const tile = gameMap[player.y][player.x];
+        handleInteract(tile);
+      }
+    });
+
+    updateHUD();
+    draw();
+  </script>
+</body>
+</html>
